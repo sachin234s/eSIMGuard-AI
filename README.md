@@ -9,20 +9,31 @@ By 2036, physical SIM cards disappear—billions of smartphones, connected EVs, 
 
 **eSIMGuard** inserts an **AI-Resilient Policy & Risk Gate** directly inside the `SM-DP+` provisioning pipeline and turns clean `eUICC` attestation into a verifiable **ES256 Hardware Trust Credential** for downstream Sovereign Cloud & Digital Public Infrastructure (DPI).
 
+---
+
 ## System Architecture
+
+![eSIMGuard System Architecture](docs/architecture.svg)
+
+<details>
+<summary>View Mermaid Source Diagram (GitHub Native)</summary>
 
 ```mermaid
 flowchart LR
-    MNO["MNO BSS"] -->|ES2+ DownloadOrder| SMDP["SM-DP+ Provisioning Firewall"]
-    LPA["Device LPA / eUICC"] -->|ES10b & ES9+ ECDSA P-256 Auth| SMDP
-    SMDP --> DET["Deterministic Gate (SGP.22 PKI + TCA v3.1 Linter)"]
+    MNO["MNO BSS"] -->|"ES2+ DownloadOrder"| SMDP["SM-DP+ Provisioning Firewall"]
+    LPA["Device LPA / eUICC"] -->|"ES10b and ES9+ ECDSA P-256 Auth"| SMDP
+    SMDP --> DET["Deterministic Gate: SGP.22 PKI + TCA v3.1 Linter"]
     SMDP --> AI["Gemini 4 Hydrogen Structured Risk Engine"]
-    DET --> FUSE{"Defense-in-Depth Gate"}
+    DET --> FUSE{"Hybrid Policy Gate"}
     AI --> FUSE
-    FUSE -->|ALLOW| BPP["Release BoundProfilePackage + ES256 DPI Trust JWT"]
-    FUSE -->|QUARANTINE| BLOCK["Block BPP & Freeze EID"]
-    BPP --> DPI["Sovereign DPI / Cloud Service (/api/v1/trust/verify)"]
+    FUSE -->|"ALLOW"| BPP["Release BoundProfilePackage + ES256 DPI Trust JWT"]
+    FUSE -->|"QUARANTINE"| BLOCK["Abort BPP Release and Freeze EID"]
+    BPP --> DPI["Sovereign DPI Service (/api/v1/trust/verify)"]
 ```
+
+</details>
+
+---
 
 ## Quickstart
 
@@ -42,4 +53,28 @@ Open `http://localhost:5173`.
 ### 3. Run Automated Tests
 ```bash
 backend/.venv/bin/pytest -c backend/pytest.ini backend/tests/test_esimguard.py -v
+```
+
+---
+
+## Incremental AI Nuances Doc & PDF Generator (For Developers)
+
+eSIMGuard includes an incremental developer learning log in `docs/ai_nuances.json` and a CLI generator in `tools/ai_doc_generator.py` that builds both Markdown and a formatted **PDF Study Guide** (`docs/eSIMGuard_AI_Nuances_Guide.pdf`).
+
+```bash
+# List all recorded AI nuances
+backend/.venv/bin/python tools/ai_doc_generator.py list
+
+# Record a new nuance incrementally
+backend/.venv/bin/python tools/ai_doc_generator.py add \
+  --title "Your AI Concept" \
+  --category "Architecture" \
+  --java-analogy "Equivalent Java pattern..." \
+  --core-concept "How it works..." \
+  --where-used "backend/app/..." \
+  --code-snippet "..." \
+  --pitfall "What fails in prod -> Fix"
+
+# Rebuild Markdown + PDF on request
+backend/.venv/bin/python tools/ai_doc_generator.py build
 ```
