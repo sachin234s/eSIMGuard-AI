@@ -1,0 +1,92 @@
+"""Pytest suite for eSIMGuard backend (crypto, TCA v3.1, SGP.22 gate, DPI JWT)."""
+
+from __future__ import annotations
+
+import os
+from fastapi.testclient import TestClient
+
+os.environ["ESIMGUARD_OFFLINE_MODE"] = "true"
+
+from app.main import app  # noqa: E402
+from app.scenarios import get_demo_scenarios  # noqa: E402
+from app.tca_parser import encode_pe_to_der_hex, parse_tca_tlv_hex  # noqa: E402
+
+client = TestClient(app)
+
+
+def test_health_endpoint() -> None:
+    res = client.get("/api/health")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["status"] == "ok"
+    assert body["service"] == "eSIMGuard"
+
+
+def test_tca_der_tlv_roundtrip() -> None:
+    hex_a0 = encode_pe_to_der_hex("A0", {"major_version": 3, "minor_version": 1})
+    hex_a6 = encode_pe_to_der_hex("A6", {"scp_protocol": "SCP03"})
+    parsed = parse_tca_tlv_hex(hex_a0 + hex_a6)
+    assert len(parsed) == 2
+    assert parsed[0].pe_type == "ProfileHeader"
+    assert parsed[0].fields["major_version"] == 3
+    assert parsed[1].pe_type == "SecurityDomain"
+    assert parsed[1].fields["scp_protocol"] == "SCP03"
+
+
+def test_clean_provisioning_allows_bpp_and_mints_dpi_token() -> None:
+    scenarios = get_demo_scenarios()
+    res = client.post("/api/v1/evaluate", json=scenarios["clean"].model_dump())
+    assert res.status_code == 200
+    data = res.json()
+    assert data["final_decision"] == "ALLOW"
+    assert data["bpp_released"] is True
+    assert data["crypto_attestation"]["dp_pki_verified"] is True
+    assert data["crypto_attestation"]["euicc_pki_verified"] is True
+    assert data["dpi_trust_credential"] is not None
+
+    # Verify the ES256 DPI Trust JWT via /api/v1/trust/verify
+    token = data["dpi_trust_credential"]["token_jwt"]
+    ver_res = client.post(
+        "/api/v1/trust/verify",
+        json={"token_jwt": token, "service_name": "DigiLocker", "require_min_trust_score": 75},
+    )
+    assert ver_res.status_code == 200
+    ver_data = ver_res.json()
+    assert ver_data["valid_signature"] is True
+    assert ver_data["accepted"] is True
+
+
+def test_sim_swap_hijack_quarantines_bpp() -> None:
+    scenarios = get_demo_scenarios()
+    res = client.post("/api/v1/evaluate", json=scenarios["sim_swap"].model_dump())
+    assert res.status_code == 200
+    data = res.json()
+    assert data["final_decision"] == "QUARANTINE"
+    assert data["bpp_released"] is False
+    assert data["dpi_trust_credential"] is None
+    assert data["composite_risk_score"] >= 65
+
+
+def test_rogue_tca_profile_quarantines_bpp() -> None:
+    scenarios = get_demo_scenarios()
+    res = client.post("/api/v1/evaluate", json=scenarios["rogue_tca"].model_dump())
+    assert res.status_code == 200
+    data = res.json()
+    assert data["final_decision"] == "QUARANTINE"
+    assert data["bpp_released"] is False
+    failed_rules = {c["rule_id"] for c in data["deterministic_checks"] if not c["passed"]}
+    assert "TCA-APP-004" in failed_rules
+    assert "TCA-SD-003" in failed_rules
+
+
+def test_copilot_chat_works_for_evaluated_session() -> None:
+    scenarios = get_demo_scenarios()
+    eval_res = client.post("/api/v1/evaluate", json=scenarios["rogue_tca"].model_dump())
+    session_id = eval_res.json()["session_id"]
+
+    chat_res = client.post(
+        "/api/v1/copilot/chat",
+        json={"session_id": session_id, "question": "Why was this profile quarantined?"},
+    )
+    assert chat_res.status_code == 200
+    assert "QUARANTINE" in chat_res.json()["answer"]
