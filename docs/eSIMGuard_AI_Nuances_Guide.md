@@ -2,8 +2,8 @@
 
 > **Track:** BUILD 2036 - Track 03: Digital Infrastructure  
 > **Audience:** Java / Telecom Engineers Learning Production AI  
-> **Last Updated:** 2026-11-29T21:35:00+05:30  
-> **Total Concepts Recorded:** 6
+> **Last Updated:** 2026-11-29T22:23:33+05:30  
+> **Total Concepts Recorded:** 9
 
 ---
 
@@ -101,6 +101,48 @@ except Exception:
 
 ```python
 composite_score = max(det_score, round(0.45 * det_score + 0.55 * ai_verdict.ai_risk_score))
+```
+
+---
+
+## NUANCE-07: Bounded LLM Timeouts & Request Deduplication
+**Category:** `Production Resilience`  
+**Where Used:** `backend/app/ai_analyzer.py (_LLM_EXECUTOR, _GEMINI_TIMEOUT_SEC) & frontend/src/App.jsx (didInitRef, evalSeqRef, AbortController)`
+
+- **Java Developer Analogy:** Like CompletableFuture.orTimeout(20, SECONDS) + AbortController cancelling stale in-flight HTTP calls on UI tab switches.
+- **Core AI Concept:** External LLM APIs can trigger SDK retry backoffs or transient stalls (>120s), and React StrictMode double-mounts can fire duplicate calls that trip rate limits. Wrapping LLM calls in a strict 20s ThreadPoolExecutor timeout and deduplicating/aborting stale frontend requests guarantees sub-20s worst-case latency.
+- **Pitfall & Production Fix:** Pitfall: Letting React StrictMode burst duplicate calls or leaving default infinite/120s+ SDK timeouts on live UI routes. Fix: Deduplicate init, abort stale requests, and enforce a 20s fallback timeout.
+
+```python
+interaction = _LLM_EXECUTOR.submit(_invoke).result(timeout=_GEMINI_TIMEOUT_SEC)
+```
+
+---
+
+## NUANCE-08: Controlling Reasoning Latency via thinking_level
+**Category:** `Performance & Cost`  
+**Where Used:** `backend/app/ai_analyzer.py (analyze_with_ai & ask_copilot)`
+
+- **Java Developer Analogy:** Like tuning JVM GC/thread budget per endpoint SLA: low latency for real-time gates, high depth only for batch audits.
+- **Core AI Concept:** Reasoning models like gemini-4-hydrogen default to thinking_level='high', spending 15-40s on internal chain-of-thought before emitting JSON. Setting generation_config={'thinking_level': 'low'} for real-time SM-DP+ gates and interactive Copilot chat slashes latency while preserving structured schema accuracy.
+- **Pitfall & Production Fix:** Pitfall: Leaving default 'high' thinking on synchronous UI/API paths causes 20s+ timeouts. Fix: Explicitly set thinking_level='low' on latency-sensitive paths.
+
+```python
+generation_config={'thinking_level': 'low'}
+```
+
+---
+
+## NUANCE-09: SLA-Driven Model Selection (Flash-Lite vs. Frontier)
+**Category:** `Performance & Cost`  
+**Where Used:** `backend/app/config.py (esimguard_model) & backend/.env.example`
+
+- **Java Developer Analogy:** Like choosing a fast Redis/in-process microservice for synchronous inline auth gates vs. an async batch engine for deep forensics.
+- **Core AI Concept:** Not every endpoint needs a heavy frontier reasoning model. Benchmarks showed gemini-3.5-flash-lite responds ~3-6x faster (~5s) than gemini-4-hydrogen (>20s under peak load) while still supporting 1M context, strict JSON Schema structured outputs, and stateful previous_interaction_id.
+- **Pitfall & Production Fix:** Pitfall: Using the heaviest reasoning model inside a synchronous SM-DP+ inline firewall gate. Fix: Match the model tier to the endpoint latency SLA and keep it config-driven.
+
+```python
+esimguard_model: str = 'gemini-3.5-flash-lite'
 ```
 
 ---

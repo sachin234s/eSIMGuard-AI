@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
 import json
 import time
 from typing import Any, Optional
@@ -15,6 +16,9 @@ from .schemas import (
     DeterministicCheckResult,
     ProvisioningEvaluationRequest,
 )
+
+_LLM_EXECUTOR = ThreadPoolExecutor(max_workers=4)
+_GEMINI_TIMEOUT_SEC = 20.0
 
 
 SECURITY_SYSTEM_INSTRUCTION = """You are eSIMGuard AI, a senior GSMA SGP.22 / TCA v3.1 telecom security auditor protecting an SM-DP+ server.
@@ -190,20 +194,39 @@ def analyze_with_ai(
     try:
         client = genai.Client(api_key=api_key)
         prompt = _build_audit_prompt(req, det_checks, tca_diffs, crypto_attestation)
-        interaction = client.interactions.create(
-            model=settings.esimguard_model,
-            system_instruction=SECURITY_SYSTEM_INSTRUCTION,
-            input=prompt,
-            response_format={
-                "type": "text",
-                "mime_type": "application/json",
-                "schema": AiRiskVerdict.model_json_schema(),
-            },
-        )
+
+        gen_cfg = {"thinking_level": "low"} if settings.esimguard_model.startswith("gemini-4") else None
+
+        def _invoke() -> Any:
+            kwargs: dict[str, Any] = {
+                "model": settings.esimguard_model,
+                "system_instruction": SECURITY_SYSTEM_INSTRUCTION,
+                "input": prompt,
+                "response_format": {
+                    "type": "text",
+                    "mime_type": "application/json",
+                    "schema": AiRiskVerdict.model_json_schema(),
+                },
+            }
+            if gen_cfg:
+                kwargs["generation_config"] = gen_cfg
+            return client.interactions.create(**kwargs)
+
+        interaction = _LLM_EXECUTOR.submit(_invoke).result(timeout=_GEMINI_TIMEOUT_SEC)
         verdict = AiRiskVerdict.model_validate_json(interaction.output_text)
         verdict.engine_mode = settings.esimguard_model
         latency_ms = int((time.perf_counter() - start) * 1000)
         return verdict, interaction.id, latency_ms
+    except FuturesTimeoutError:
+        verdict = _offline_fallback_verdict(
+            req,
+            det_checks,
+            tca_diffs,
+            crypto_attestation,
+            reason_prefix=f"[Fallback after Gemini timeout >{int(_GEMINI_TIMEOUT_SEC)}s] ",
+        )
+        latency_ms = int((time.perf_counter() - start) * 1000)
+        return verdict, None, latency_ms
     except Exception as exc:
         verdict = _offline_fallback_verdict(
             req,
@@ -241,14 +264,20 @@ def ask_copilot(
                     else f"Session Context:\n{json.dumps(session_context)}\n\nAnalyst Question: {question}"
                 ),
             }
+            if settings.esimguard_model.startswith("gemini-4"):
+                kwargs["generation_config"] = {"thinking_level": "low"}
             if previous_interaction_id:
                 kwargs["previous_interaction_id"] = previous_interaction_id
-            interaction = client.interactions.create(**kwargs)
+            interaction = _LLM_EXECUTOR.submit(lambda: client.interactions.create(**kwargs)).result(
+                timeout=_GEMINI_TIMEOUT_SEC
+            )
             return CopilotChatResponse(
                 answer=interaction.output_text or "No response generated.",
                 interaction_id=interaction.id,
                 engine_mode=settings.esimguard_model,
             )
+        except FuturesTimeoutError:
+            fallback_note = f"(Gemini timeout >{int(_GEMINI_TIMEOUT_SEC)}s) "
         except Exception as exc:
             fallback_note = f"(Gemini unavailable: {type(exc).__name__}) "
     else:

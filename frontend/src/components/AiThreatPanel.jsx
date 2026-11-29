@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Sparkles, ShieldAlert, Send, CheckCircle2, XCircle } from 'lucide-react';
 import { api } from '../api/client';
 
@@ -7,6 +7,11 @@ export default function AiThreatPanel({ evaluation }) {
   const [chatHistory, setChatHistory] = useState([]);
   const [interactionId, setInteractionId] = useState(evaluation?.interaction_id || null);
   const [loadingChat, setLoadingChat] = useState(false);
+
+  useEffect(() => {
+    setInteractionId(evaluation?.interaction_id || null);
+    setChatHistory([]);
+  }, [evaluation?.session_id, evaluation?.interaction_id]);
 
   if (!evaluation) return null;
 

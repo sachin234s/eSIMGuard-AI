@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Shield, Cpu, Play, Activity, Server, Sparkles } from 'lucide-react';
 import { api } from './api/client';
 import ProtocolFlow from './components/ProtocolFlow';
@@ -67,8 +67,13 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('trace');
+  const didInitRef = useRef(false);
+  const evalSeqRef = useRef(0);
+  const abortRef = useRef(null);
 
   useEffect(() => {
+    if (didInitRef.current) return;
+    didInitRef.current = true;
     async function init() {
       try {
         const [h, sc] = await Promise.all([api.health(), api.getScenarios()]);
@@ -76,14 +81,10 @@ export default function App() {
         setScenarios(sc);
         if (sc.clean) {
           setDraftRequest(structuredClone(sc.clean));
-          setLoading(true);
-          const ev = await api.evaluate(sc.clean);
-          setEvaluation(ev);
+          await runEvaluation(sc.clean);
         }
       } catch (err) {
         setError(`Backend unreachable (${err.message}). Start FastAPI on port 8000.`);
-      } finally {
-        setLoading(false);
       }
     }
     init();
@@ -100,15 +101,28 @@ export default function App() {
 
   const runEvaluation = async (payload = draftRequest) => {
     if (!payload) return;
+    if (abortRef.current) {
+      abortRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seq = ++evalSeqRef.current;
+
     setLoading(true);
     setError('');
     try {
-      const ev = await api.evaluate(payload);
-      setEvaluation(ev);
+      const ev = await api.evaluate(payload, controller.signal);
+      if (seq === evalSeqRef.current) {
+        setEvaluation(ev);
+      }
     } catch (err) {
-      setError(err.message);
+      if (err.name !== 'AbortError' && seq === evalSeqRef.current) {
+        setError(err.message);
+      }
     } finally {
-      setLoading(false);
+      if (seq === evalSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 

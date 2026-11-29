@@ -15,10 +15,11 @@ async function request(path, options = {}) {
 export const api = {
   health: () => request('/health'),
   getScenarios: () => request('/v1/scenarios'),
-  evaluate: (payload) =>
+  evaluate: (payload, signal) =>
     request('/v1/evaluate', {
       method: 'POST',
       body: JSON.stringify(payload),
+      signal,
     }),
   parseTcaHex: (rawHex) =>
     request('/v1/tca/parse-hex', {
