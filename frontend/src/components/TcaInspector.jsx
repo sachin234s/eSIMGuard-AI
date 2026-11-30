@@ -21,8 +21,16 @@ export default function TcaInspector({ profile, baseline, affectedElements = [],
 
   const handleDecodeHex = async () => {
     setHexError('');
+    const targetHex = (hexInput.trim() || profile.raw_der_hex || '').replace(/\s+/g, '');
+    if (!targetHex) {
+      setHexError('Paste a non-empty ASN.1/DER TLV hex string.');
+      return;
+    }
+    if (!/^[0-9a-fA-F]+$/.test(targetHex) || targetHex.length % 2 !== 0) {
+      setHexError('Invalid hex: expected even-length hexadecimal characters (0-9, A-F).');
+      return;
+    }
     try {
-      const targetHex = hexInput.trim() || profile.raw_der_hex || '';
       const res = await api.parseTcaHex(targetHex);
       setDecodedElements(res.elements);
     } catch (err) {
@@ -80,9 +88,13 @@ export default function TcaInspector({ profile, baseline, affectedElements = [],
             placeholder="Paste hex-encoded DER TLV stream..."
           />
           {hexError && <p className="mt-1 text-xs text-rose-400">{hexError}</p>}
-          {decodedElements && (
+          {decodedElements ? (
             <div className="mt-2 max-h-40 overflow-y-auto rounded border border-slate-800 bg-slate-900/70 p-2 font-mono text-[11px] text-emerald-300">
               {JSON.stringify(decodedElements, null, 2)}
+            </div>
+          ) : (
+            <div className="mt-2 rounded border border-dashed border-slate-800 p-2 text-center text-[11px] text-slate-500">
+              Click &quot;Decode TLV Bytes&quot; to parse raw DER Profile Elements.
             </div>
           )}
         </div>

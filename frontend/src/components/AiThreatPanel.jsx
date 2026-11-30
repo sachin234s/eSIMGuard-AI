@@ -167,7 +167,11 @@ export default function AiThreatPanel({ evaluation }) {
           ))}
         </div>
 
-        {chatHistory.length > 0 && (
+        {chatHistory.length === 0 ? (
+          <div className="mb-3 rounded-lg border border-dashed border-slate-800 bg-slate-950/40 p-3 text-center text-xs text-slate-400">
+            No analyst questions yet. Click a preset prompt above or ask about EID telemetry, TCA v3.1 diffs, or GSMA remediation.
+          </div>
+        ) : (
           <div className="mb-3 max-h-48 space-y-2 overflow-y-auto rounded-lg border border-slate-800 bg-slate-950/70 p-3">
             {chatHistory.map((msg, idx) => (
               <div

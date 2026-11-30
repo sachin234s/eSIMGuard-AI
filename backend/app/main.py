@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from .ai_analyzer import ask_copilot
@@ -17,6 +17,7 @@ from .schemas import (
     ProvisioningEvaluationResponse,
     TcaHexParseRequest,
 )
+from .security import enforce_rate_limit, soc_metrics
 from .sgp22_engine import SESSION_STORE, evaluate_provisioning_session
 from .tca_parser import parse_tca_tlv_hex
 
@@ -55,10 +56,29 @@ def list_scenarios() -> dict[str, ProvisioningEvaluationRequest]:
     return get_demo_scenarios()
 
 
+@app.get("/api/v1/metrics")
+def get_soc_metrics() -> dict[str, object]:
+    """Return live SOC firewall telemetry counters."""
+    return soc_metrics.snapshot()
+
+
 @app.post("/api/v1/evaluate", response_model=ProvisioningEvaluationResponse)
-def evaluate_session(req: ProvisioningEvaluationRequest) -> ProvisioningEvaluationResponse:
+def evaluate_session(
+    req: ProvisioningEvaluationRequest,
+    request: Request,
+) -> ProvisioningEvaluationResponse:
     """Run full SGP.22 PKI + TCA v3.1 lint + AI risk gate evaluation."""
-    return evaluate_provisioning_session(req)
+    enforce_rate_limit(request, "evaluate")
+    result = evaluate_provisioning_session(req)
+    soc_metrics.record_evaluation(
+        session_id=result.session_id,
+        eid=req.es9_telemetry.eid,
+        decision=result.final_decision,
+        risk_score=result.composite_risk_score,
+        engine_mode=result.ai_verdict.engine_mode,
+        latency_ms=result.ai_latency_ms,
+    )
+    return result
 
 
 @app.post("/api/v1/tca/parse-hex")
@@ -68,6 +88,7 @@ def parse_tca_hex(req: TcaHexParseRequest) -> dict[str, object]:
         elements = parse_tca_tlv_hex(req.raw_hex)
         return {"element_count": len(elements), "elements": [e.model_dump() for e in elements]}
     except ValueError as exc:
+        soc_metrics.record_error("tca_parse_hex", type(exc).__name__)
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
@@ -83,13 +104,17 @@ def verify_dpi_trust(req: DpiVerifyRequest) -> dict[str, object]:
 
 
 @app.post("/api/v1/copilot/chat", response_model=CopilotChatResponse)
-def copilot_chat(req: CopilotChatRequest) -> CopilotChatResponse:
+def copilot_chat(req: CopilotChatRequest, request: Request) -> CopilotChatResponse:
     """Stateful SOC Analyst Copilot grounded in an evaluated provisioning session."""
+    enforce_rate_limit(request, "copilot_chat")
     context = SESSION_STORE.get(req.session_id)
     if context is None:
+        soc_metrics.record_error("copilot_chat", "SessionNotFound")
         raise HTTPException(status_code=404, detail=f"Unknown session_id: {req.session_id}")
-    return ask_copilot(
+    reply = ask_copilot(
         question=req.question,
         session_context=context,
         previous_interaction_id=req.previous_interaction_id,
     )
+    soc_metrics.record_copilot(session_id=req.session_id, engine_mode=reply.engine_mode)
+    return reply

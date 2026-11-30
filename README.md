@@ -57,6 +57,14 @@ backend/.venv/bin/pytest -c backend/pytest.ini backend/tests/test_esimguard.py -
 
 ---
 
+## Enterprise Production Roadmap (Phase 2)
+* **Enterprise Access & Tenant Isolation:** MNO Operator OIDC/SSO + mutual TLS (`mTLS`) on `ES2+`/`ES9+` interfaces, with PostgreSQL Row-Level Security (RLS) scoped by `mno_id`.
+* **Persistent Audit & Backups:** Append-only cryptographic audit trail in managed PostgreSQL with automated encrypted WAL backups.
+* **Privacy & Compliance:** Already hashes `EID` (`SHA-256`) and masks `ICCID` in DPI Trust Tokens and structured audit logs (DPDP Act / GDPR aligned).
+* **Current MVP Safeguards:** In-memory sliding-window rate limiting (`30 req/min` per IP on `/api/v1/evaluate` and `/api/v1/copilot/chat`), live SOC telemetry (`/api/v1/metrics`), 20s bounded LLM timeout, and deterministic offline fallback.
+
+---
+
 ## Incremental AI Nuances Doc & PDF Generator (For Developers)
 
 eSIMGuard includes an incremental developer learning log in `docs/ai_nuances.json` and a CLI generator in `tools/ai_doc_generator.py` that builds both Markdown and a formatted **PDF Study Guide** (`docs/eSIMGuard_AI_Nuances_Guide.pdf`).

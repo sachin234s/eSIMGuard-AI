@@ -7,6 +7,12 @@ async function request(path, options = {}) {
   });
   if (!res.ok) {
     const errText = await res.text();
+    try {
+      const parsed = JSON.parse(errText);
+      if (parsed?.detail) throw new Error(String(parsed.detail));
+    } catch {
+      // fall back to raw text
+    }
     throw new Error(errText || `HTTP ${res.status}`);
   }
   return res.json();
@@ -14,6 +20,7 @@ async function request(path, options = {}) {
 
 export const api = {
   health: () => request('/health'),
+  metrics: () => request('/v1/metrics'),
   getScenarios: () => request('/v1/scenarios'),
   evaluate: (payload, signal) =>
     request('/v1/evaluate', {

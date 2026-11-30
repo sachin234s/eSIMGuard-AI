@@ -9,9 +9,15 @@ os.environ["ESIMGUARD_OFFLINE_MODE"] = "true"
 
 from app.main import app  # noqa: E402
 from app.scenarios import get_demo_scenarios  # noqa: E402
+from app.security import rate_limiter, soc_metrics  # noqa: E402
 from app.tca_parser import encode_pe_to_der_hex, parse_tca_tlv_hex  # noqa: E402
 
 client = TestClient(app)
+
+
+def setup_function() -> None:
+    rate_limiter.reset()
+    soc_metrics.reset()
 
 
 def test_health_endpoint() -> None:
@@ -90,3 +96,26 @@ def test_copilot_chat_works_for_evaluated_session() -> None:
     )
     assert chat_res.status_code == 200
     assert "QUARANTINE" in chat_res.json()["answer"]
+
+
+def test_soc_metrics_and_rate_limiter() -> None:
+    scenarios = get_demo_scenarios()
+    res1 = client.post("/api/v1/evaluate", json=scenarios["clean"].model_dump())
+    res2 = client.post("/api/v1/evaluate", json=scenarios["rogue_tca"].model_dump())
+    assert res1.status_code == 200 and res2.status_code == 200
+
+    metrics = client.get("/api/v1/metrics").json()
+    assert metrics["total_evaluations"] == 2
+    assert metrics["allowed_count"] == 1
+    assert metrics["quarantined_count"] == 1
+
+    # Exceed rate limiter cleanly and restore default afterwards
+    original_max = rate_limiter.max_requests
+    rate_limiter.max_requests = 2
+    try:
+        blocked = client.post("/api/v1/evaluate", json=scenarios["clean"].model_dump())
+        assert blocked.status_code == 429
+        assert "Retry-After" in blocked.headers
+    finally:
+        rate_limiter.max_requests = original_max
+        rate_limiter.reset()
