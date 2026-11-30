@@ -22,7 +22,7 @@ from .security import (
     sanitize_untrusted_text,
 )
 
-_LLM_EXECUTOR = ThreadPoolExecutor(max_workers=4)
+_LLM_EXECUTOR = ThreadPoolExecutor(max_workers=12)
 _GEMINI_TIMEOUT_SEC = 20.0
 
 

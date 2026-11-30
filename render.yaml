@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: esimguard-ai
+    runtime: docker
+    plan: starter
+    autoDeploy: true
+    healthCheckPath: /api/health
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ESIMGUARD_MODEL
+        value: gemini-3.5-flash-lite
+      - key: ESIMGUARD_OFFLINE_MODE
+        value: "false"

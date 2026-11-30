@@ -185,3 +185,33 @@ def test_copilot_policy_guardrail_and_payload_caps() -> None:
         json={"session_id": session_id, "question": "A" * 501},
     )
     assert oversized.status_code == 422
+
+
+def test_proxy_forwarded_for_rate_limit_isolation() -> None:
+    scenarios = get_demo_scenarios()
+    original_max = rate_limiter.max_requests
+    rate_limiter.max_requests = 1
+    try:
+        r1 = client.post(
+            "/api/v1/evaluate",
+            json=scenarios["clean"].model_dump(),
+            headers={"X-Forwarded-For": "203.0.113.10, 10.0.0.1"},
+        )
+        assert r1.status_code == 200
+        # Different client IP behind Render proxy gets its own bucket
+        r2 = client.post(
+            "/api/v1/evaluate",
+            json=scenarios["clean"].model_dump(),
+            headers={"X-Forwarded-For": "203.0.113.20, 10.0.0.1"},
+        )
+        assert r2.status_code == 200
+        # Same first IP hits 429
+        r3 = client.post(
+            "/api/v1/evaluate",
+            json=scenarios["clean"].model_dump(),
+            headers={"X-Forwarded-For": "203.0.113.10, 10.0.0.1"},
+        )
+        assert r3.status_code == 429
+    finally:
+        rate_limiter.max_requests = original_max
+        rate_limiter.reset()

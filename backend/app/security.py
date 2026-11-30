@@ -152,8 +152,12 @@ soc_metrics = SocMetricsTracker()
 
 
 def enforce_rate_limit(request: Request, endpoint: str) -> None:
-    """Apply rate limit per client IP + endpoint and update metrics on HTTP 429."""
-    client_ip = request.client.host if request.client else "unknown"
+    """Apply rate limit per client IP (proxy-aware via X-Forwarded-For) + endpoint."""
+    forwarded_for = request.headers.get("x-forwarded-for", "").strip()
+    if forwarded_for:
+        client_ip = forwarded_for.split(",")[0].strip()
+    else:
+        client_ip = request.client.host if request.client else "unknown"
     try:
         rate_limiter.check(f"{client_ip}:{endpoint}")
     except HTTPException:
