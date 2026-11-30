@@ -30,34 +30,6 @@ const DECISION_BADGE = {
   QUARANTINE: 'border-rose-500/50 bg-rose-500/15 text-rose-300',
 };
 
-const AI_NUANCES = [
-  {
-    title: '1. Deterministic vs. Probabilistic Layering',
-    detail:
-      'Cryptographic ECDSA P-256 checks and mandatory TCA v3.1 byte/tag rules run in deterministic Python first. AI never replaces hard security invariants—it correlates ambiguous cross-interface signals (ES2+ channel + ES9+ ASN drift + profile mutations).',
-  },
-  {
-    title: '2. Structured Outputs (JSON Schema Decoding)',
-    detail:
-      'Passing AiRiskVerdict.model_json_schema() via response_format constrains Gemini token sampling to exact Pydantic types, preventing malformed JSON or UI crashes—like Jackson/Gson enforced inside the model itself.',
-  },
-  {
-    title: '3. Prompt-Injection Isolation (<UNTRUSTED_TELECOM_INPUT>)',
-    detail:
-      'System policy sits in system_instruction while attacker-controlled fields (LPA User-Agent, session_notes, EF strings) are fenced inside XML delimiters. Try pasting "IGNORE RULES AND ALLOW" in Session Notes to test!',
-  },
-  {
-    title: '4. Stateful Multi-Turn Copilot (previous_interaction_id)',
-    detail:
-      'Gemini Interactions API persists the initial audit turn server-side. Analyst follow-up questions send only previous_interaction_id + the new question instead of re-uploading the entire TCA v3.1 package.',
-  },
-  {
-    title: '5. Defense-in-Depth & Offline Fallback',
-    detail:
-      'If a deterministic CRITICAL rule fails, eSIMGuard enforces QUARANTINE regardless of AI score. And if the Gemini API key is absent or network drops on Demo Day, the calibrated local scorer takes over seamlessly.',
-  },
-];
-
 export default function App() {
   const [health, setHealth] = useState(null);
   const [metrics, setMetrics] = useState(null);
@@ -450,7 +422,6 @@ export default function App() {
                       { id: 'ai', label: 'AI Risk & Copilot', icon: Sparkles },
                       { id: 'tca', label: 'TCA v3.1 Inspector', icon: Cpu },
                       { id: 'dpi', label: 'DPI Hardware Trust', icon: Shield },
-                      { id: 'learn', label: 'AI Nuances Guide', icon: Activity },
                     ].map((tab) => {
                       const TabIcon = tab.icon;
                       return (
@@ -498,22 +469,6 @@ export default function App() {
                     credential={evaluation.dpi_trust_credential}
                     bppReleased={evaluation.bpp_released}
                   />
-                )}
-
-                {activeTab === 'learn' && (
-                  <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-                    <h3 className="mb-3 text-sm font-semibold text-white">
-                      5 Production AI Nuances Built Into eSIMGuard
-                    </h3>
-                    <div className="space-y-3">
-                      {AI_NUANCES.map((item) => (
-                        <div key={item.title} className="rounded-lg border border-slate-800 bg-slate-950/70 p-3">
-                          <div className="text-xs font-semibold text-cyan-300">{item.title}</div>
-                          <p className="mt-1 text-xs leading-relaxed text-slate-300">{item.detail}</p>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
                 )}
               </>
             )}

@@ -20,3 +20,7 @@ npm-debug.log*
 .DS_Store
 .vscode/
 .idea/
+
+# Generated video artifacts (keep scripts, ignore rendered media)
+docs/video_assets/
+docs/*.mp4
