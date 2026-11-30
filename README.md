@@ -45,6 +45,19 @@ flowchart LR
 
 ---
 
+## Tech Stack
+
+| Layer | Technology | Role & Why Chosen |
+| :--- | :--- | :--- |
+| **Backend API & Validation** | **Python 3.13**, **FastAPI** (`>=0.115.0`), **Uvicorn** (`>=0.32.0`), **Pydantic v2** (`>=2.10.0`), **pydantic-settings** (`>=2.6.0`) | High-throughput async REST API for SGP.22 RSP simulation, strict schema validation, and single-process static SPA serving (`--workers 1 --proxy-headers`). |
+| **Telecom PKI & Cryptography** | **cryptography** (`>=44.0.0`), **PyJWT** (`>=2.10.0`), custom **ASN.1/DER TLV Parser** | Real ECDSA P-256 (`SECP256R1`) CI → SM-DP+ / eUICC challenge-response verification, `ES256` DPI Trust Token minting/verification, and TCA v3.1 Profile Element DER/TLV inspection. |
+| **AI Risk Engine & Copilot** | **google-genai** (`>=3.5.0`) Interactions API, **Gemini (`gemini-3.5-flash-lite`)** | Low-latency structured JSON Schema risk reasoning, XML-fenced prompt-injection defense (`<UNTRUSTED_TELECOM_INPUT>`), stateful `previous_interaction_id` SOC Copilot, and 20s bounded timeout with offline heuristic fallback. |
+| **Frontend Dashboard** | **React 19** (`^19.0.0`), **Vite 6** (`^6.0.5`), **Tailwind CSS v4** (`^4.0.0` via `@tailwindcss/vite`), **lucide-react** (`^0.468.0`) | Interactive RSP attack simulator, cryptographic & TCA inspector, live SOC Copilot, and DPI trust token verifier built as a fast single-bundle SPA. |
+| **Testing & Tooling** | **pytest** (`>=8.3.0`), **httpx** (`>=0.28.0`), **fpdf2** (`>=2.8.0`), **Pillow**, **python-pptx**, **ffmpeg** | Automated backend API/guardrail test suite (`12` tests), incremental PDF engineering guide generation, and automated demo video / presentation deck assembly under `tools/`. |
+| **Infrastructure & Hosting** | **Docker** (multi-stage `node:22-alpine` + `python:3.13-slim`), **Render** (`render.yaml`) | Unified container serving both the built Vite SPA and FastAPI backend under a single origin so ephemeral in-memory keys, replay caches, and proxy-aware rate limits remain consistent. |
+
+---
+
 ## Quickstart (Local & Docker/Render)
 
 ### 1. Local Backend (Python 3.13 + FastAPI)
