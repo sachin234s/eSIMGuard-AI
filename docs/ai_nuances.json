@@ -2,7 +2,7 @@
   "project": "eSIMGuard",
   "track": "BUILD 2036 - Track 03: Digital Infrastructure",
   "target_audience": "Java / Telecom Engineers Learning Production AI",
-  "last_updated": "2026-11-29T22:23:33+05:30",
+  "last_updated": "2026-11-30T13:14:56+05:30",
   "nuances": [
     {
       "id": "NUANCE-01",
@@ -102,6 +102,17 @@
       "code_snippet": "esimguard_model: str = 'gemini-3.5-flash-lite'",
       "pitfall_and_fix": "Pitfall: Using the heaviest reasoning model inside a synchronous SM-DP+ inline firewall gate. Fix: Match the model tier to the endpoint latency SLA and keep it config-driven.",
       "added_at": "2026-11-29T22:23:32+05:30"
+    },
+    {
+      "id": "NUANCE-10",
+      "title": "Pre- & Post-LLM Guardrails (Injection, Grounding, Redaction)",
+      "category": "AI Security",
+      "java_analogy": "Like Servlet Input Sanitizer Filters + Output DTO Validators + PII Masking Interceptors wrapping an external ML service.",
+      "core_concept": "XML fencing alone does not catch or penalize an active injection attempt, and LLMs can still hallucinate non-existent PE IDs or contradict their own risk score. Robust AI pipelines enforce (1) pre-LLM regex/tag-breakout detection (SGP22-INJ-003), (2) post-LLM grounding against actual PE IDs + score/verdict reconciliation, (3) Copilot scope refusal, and (4) PII/key redaction.",
+      "where_used": "backend/app/security.py (detect_prompt_injection, redact_sensitive_output), backend/app/ai_analyzer.py (_reconcile_and_ground_verdict), backend/app/sgp22_engine.py (SGP22-INJ-003, SGP22-BIND-004)",
+      "code_snippet": "verdict = _reconcile_and_ground_verdict(verdict, req)\\nverdict.executive_summary = redact_sensitive_output(verdict.executive_summary)",
+      "pitfall_and_fix": "Pitfall: Relying on prompt instructions alone for security, grounding, or PII safety. Fix: Wrap every LLM call in deterministic pre-checks and post-validators.",
+      "added_at": "2026-11-30T13:14:56+05:30"
     }
   ]
 }

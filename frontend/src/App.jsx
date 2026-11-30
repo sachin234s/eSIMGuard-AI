@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Shield, Cpu, Play, Activity, Server, Sparkles, X, Compass, AlertCircle } from 'lucide-react';
+import { Shield, Cpu, Play, Activity, Server, Sparkles, AlertCircle } from 'lucide-react';
 import { api } from './api/client';
 import ProtocolFlow from './components/ProtocolFlow';
 import TcaInspector from './components/TcaInspector';
@@ -68,7 +68,6 @@ export default function App() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [activeTab, setActiveTab] = useState('trace');
-  const [showGuide, setShowGuide] = useState(true);
   const didInitRef = useRef(false);
   const evalSeqRef = useRef(0);
   const abortRef = useRef(null);
@@ -230,29 +229,6 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-7xl space-y-5 px-4 py-5">
-        {showGuide && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cyan-500/30 bg-cyan-950/25 px-4 py-2.5 text-xs">
-            <div className="flex items-center gap-2.5 text-cyan-100">
-              <Compass className="h-4 w-4 shrink-0 text-cyan-400" />
-              <span>
-                <strong>30-Second Judge Walkthrough:</strong> (1) Verify Scenario 1&apos;s{' '}
-                <span className="text-emerald-300">DPI Hardware Trust</span> ES256 token → (2) Trigger{' '}
-                <span className="text-amber-300">Scenario 2 (SIM-Swap)</span> → (3) Inspect{' '}
-                <span className="text-rose-300">Scenario 3 TCA v3.1 diffs</span> → (4) Ask the{' '}
-                <span className="text-violet-300">SOC Copilot</span>.
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowGuide(false)}
-              aria-label="Dismiss walkthrough"
-              className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
-
         {metrics && (
           <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <div className="rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2">

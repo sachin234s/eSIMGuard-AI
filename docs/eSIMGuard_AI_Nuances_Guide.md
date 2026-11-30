@@ -2,8 +2,8 @@
 
 > **Track:** BUILD 2036 - Track 03: Digital Infrastructure  
 > **Audience:** Java / Telecom Engineers Learning Production AI  
-> **Last Updated:** 2026-11-29T22:23:33+05:30  
-> **Total Concepts Recorded:** 9
+> **Last Updated:** 2026-11-30T13:14:56+05:30  
+> **Total Concepts Recorded:** 10
 
 ---
 
@@ -143,6 +143,20 @@ generation_config={'thinking_level': 'low'}
 
 ```python
 esimguard_model: str = 'gemini-3.5-flash-lite'
+```
+
+---
+
+## NUANCE-10: Pre- & Post-LLM Guardrails (Injection, Grounding, Redaction)
+**Category:** `AI Security`  
+**Where Used:** `backend/app/security.py (detect_prompt_injection, redact_sensitive_output), backend/app/ai_analyzer.py (_reconcile_and_ground_verdict), backend/app/sgp22_engine.py (SGP22-INJ-003, SGP22-BIND-004)`
+
+- **Java Developer Analogy:** Like Servlet Input Sanitizer Filters + Output DTO Validators + PII Masking Interceptors wrapping an external ML service.
+- **Core AI Concept:** XML fencing alone does not catch or penalize an active injection attempt, and LLMs can still hallucinate non-existent PE IDs or contradict their own risk score. Robust AI pipelines enforce (1) pre-LLM regex/tag-breakout detection (SGP22-INJ-003), (2) post-LLM grounding against actual PE IDs + score/verdict reconciliation, (3) Copilot scope refusal, and (4) PII/key redaction.
+- **Pitfall & Production Fix:** Pitfall: Relying on prompt instructions alone for security, grounding, or PII safety. Fix: Wrap every LLM call in deterministic pre-checks and post-validators.
+
+```python
+verdict = _reconcile_and_ground_verdict(verdict, req)\nverdict.executive_summary = redact_sensitive_output(verdict.executive_summary)
 ```
 
 ---

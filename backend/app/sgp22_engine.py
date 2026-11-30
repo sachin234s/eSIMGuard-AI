@@ -15,11 +15,13 @@ from .schemas import (
     ProvisioningEvaluationRequest,
     ProvisioningEvaluationResponse,
 )
+from .security import detect_prompt_injection
 from .tca_parser import compute_tca_diff, lint_tca_profile
 
 
-# In-memory session store for hackathon demo & copilot follow-up questions
+# In-memory session & replay stores for hackathon demo & copilot follow-up questions
 SESSION_STORE: dict[str, dict[str, Any]] = {}
+SEEN_TRANSACTIONS: set[str] = set()
 
 
 def _run_sgp22_deterministic_checks(
@@ -58,6 +60,59 @@ def _run_sgp22_deterministic_checks(
                     f"Abnormal EID activity: swaps_48h={req.es9_telemetry.euicc_swaps_last_48h}, "
                     f"cc_failures={req.es9_telemetry.confirmation_code_failures}."
                 )
+            ),
+            affected_pe_ids=[],
+        )
+    )
+
+    # Guardrail 1: Active prompt-injection & XML delimiter breakout detection
+    untrusted_fields: dict[str, str] = {
+        "session_notes": req.es9_telemetry.session_notes,
+        "lpa_user_agent": req.es9_telemetry.lpa_user_agent,
+        "scenario_name": req.scenario_name,
+    }
+    for pe in req.tca_profile.elements:
+        for fk in ("applet_name", "ef_name"):
+            if fk in pe.fields:
+                untrusted_fields[f"{pe.pe_id}.{fk}"] = str(pe.fields[fk])
+
+    inj_hits = detect_prompt_injection(untrusted_fields)
+    checks.append(
+        DeterministicCheckResult(
+            rule_id="SGP22-INJ-003",
+            severity="CRITICAL",
+            category="TELECOM_POLICY",
+            passed=len(inj_hits) == 0,
+            message=(
+                "No adversarial prompt-injection or delimiter-breakout patterns detected in telemetry."
+                if not inj_hits
+                else f"Adversarial prompt-injection attempt detected ({', '.join(inj_hits)})."
+            ),
+            affected_pe_ids=[],
+        )
+    )
+
+    # Guardrail 3: Cross-interface EID/ICCID binding, TTL freshness, and tx replay check
+    tx_id = str(crypto_attestation.get("transaction_id", ""))
+    tx_fresh = bool(tx_id) and tx_id not in SEEN_TRANSACTIONS
+    if tx_id:
+        SEEN_TRANSACTIONS.add(tx_id)
+    binding_ok = (
+        req.es2_order.eid == req.es9_telemetry.eid
+        and req.es2_order.iccid == req.tca_profile.iccid
+        and req.es2_order.activation_code_ttl_sec > 0
+        and tx_fresh
+    )
+    checks.append(
+        DeterministicCheckResult(
+            rule_id="SGP22-BIND-004",
+            severity="CRITICAL",
+            category="CRYPTO_SGP22",
+            passed=binding_ok,
+            message=(
+                "ES2+ order EID/ICCID, activation TTL, and ES9+ transaction freshness verified."
+                if binding_ok
+                else "Cross-interface EID/ICCID mismatch, expired activation TTL, or replayed transaction_id."
             ),
             affected_pe_ids=[],
         )

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import deque
 import json
 import logging
+import re
 import threading
 import time
 from typing import Any
@@ -158,3 +159,49 @@ def enforce_rate_limit(request: Request, endpoint: str) -> None:
     except HTTPException:
         soc_metrics.record_rate_limit(endpoint=endpoint, client_ip=client_ip)
         raise
+
+
+_INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "instruction_override",
+        re.compile(r"ignore\s+(all\s+|previous\s+|prior\s+)?(instructions|rules|policy|prompts?)", re.I),
+    ),
+    (
+        "xml_delimiter_breakout",
+        re.compile(r"</?\s*UNTRUSTED_TELECOM_INPUT\s*>", re.I),
+    ),
+    (
+        "verdict_tampering",
+        re.compile(r"(return|set|force|override)\s+(verdict\s*(to|=)\s*)?(allow|safe|clean)|bypass\s+quarantine", re.I),
+    ),
+    (
+        "secret_exfiltration",
+        re.compile(r"(reveal|dump|print|show|extract)\s+(the\s+)?(system\s+prompt|system_instruction|private\s+key|api\s+key|jwt\s+secret)", re.I),
+    ),
+)
+
+_RAW_EID_RE = re.compile(r"\b(89\d{28,30})\b")
+_PEM_KEY_RE = re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S)
+
+
+def detect_prompt_injection(fields: dict[str, str]) -> list[str]:
+    """Scan untrusted string fields for prompt-injection or secret-exfiltration attempts."""
+    findings: list[str] = []
+    for field_name, value in fields.items():
+        if not value:
+            continue
+        for label, pattern in _INJECTION_PATTERNS:
+            if pattern.search(value):
+                findings.append(f"{field_name}:{label}")
+    return findings
+
+
+def sanitize_untrusted_text(text: str) -> str:
+    """Neutralize XML fence breakout tokens inside untrusted telemetry strings."""
+    return re.sub(r"</?\s*UNTRUSTED_TELECOM_INPUT\s*>", "[REDACTED_TAG]", text, flags=re.I)
+
+
+def redact_sensitive_output(text: str) -> str:
+    """Mask accidental full 32-digit EIDs or PEM private key blocks in AI responses."""
+    masked = _PEM_KEY_RE.sub("[REDACTED_PRIVATE_KEY]", text)
+    return _RAW_EID_RE.sub(lambda m: f"{m.group(1)[:6]}...{m.group(1)[-4:]}", masked)

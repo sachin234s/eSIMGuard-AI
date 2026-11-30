@@ -42,9 +42,10 @@ class TcaProfilePackage(BaseModel):
         "SOVEREIGN_GOV",
         "CONNECTED_EV",
     ] = "CONSUMER_SMARTPHONE"
-    elements: list[TcaProfileElement]
+    elements: list[TcaProfileElement] = Field(..., max_length=64)
     raw_der_hex: Optional[str] = Field(
         default=None,
+        max_length=32768,
         description="Optional hex-encoded ASN.1/DER TLV stream for byte-level parsing",
     )
 
@@ -67,13 +68,13 @@ class Es9PlusSessionTelemetry(BaseModel):
     eid: str = Field(..., min_length=16, max_length=32)
     lpa_ip_country: str = "IN"
     lpa_asn: str = "AS55836-JIO-IN"
-    lpa_user_agent: str = "Android-LPA/15.0 GSMA-SGP22-v2.4"
+    lpa_user_agent: str = Field(default="Android-LPA/15.0 GSMA-SGP22-v2.4", max_length=256)
     euicc_ci_pki_valid: bool = True
     euicc_swaps_last_48h: int = 0
     confirmation_code_failures: int = 0
     call_forwarding_active: bool = False
     device_attestation_match: bool = True
-    session_notes: str = ""
+    session_notes: str = Field(default="", max_length=1000)
 
 
 class DeterministicCheckResult(BaseModel):
@@ -183,14 +184,14 @@ class ProvisioningEvaluationResponse(BaseModel):
 class TcaHexParseRequest(BaseModel):
     """Request to decode raw ASN.1/DER/TLV hex into TCA v3.1 Profile Elements."""
 
-    raw_hex: str
+    raw_hex: str = Field(..., min_length=2, max_length=32768)
 
 
 class CopilotChatRequest(BaseModel):
     """Follow-up analyst question bound to an existing evaluation/interaction."""
 
-    session_id: str
-    question: str
+    session_id: str = Field(..., min_length=4, max_length=64)
+    question: str = Field(..., min_length=1, max_length=500)
     previous_interaction_id: Optional[str] = None
 
 
